@@ -10,33 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AjukanRouteImport } from './routes/ajukan'
+import { Route as CekStatusRouteImport } from './routes/cek-status'
+import { Route as RuanganRouteImport } from './routes/ruangan'
+import { Route as ApiPublicRoomPhotoRouteImport } from './routes/api/public/room-photo'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AjukanRoute = AjukanRouteImport.update({
+  id: '/ajukan',
+  path: '/ajukan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CekStatusRoute = CekStatusRouteImport.update({
+  id: '/cek-status',
+  path: '/cek-status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RuanganRoute = RuanganRouteImport.update({
+  id: '/ruangan',
+  path: '/ruangan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicRoomPhotoRoute = ApiPublicRoomPhotoRouteImport.update({
+  id: '/api/public/room-photo',
+  path: '/api/public/room-photo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/ajukan': typeof AjukanRoute
+  '/cek-status': typeof CekStatusRoute
+  '/ruangan': typeof RuanganRoute
+  '/api/public/room-photo': typeof ApiPublicRoomPhotoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/ajukan': typeof AjukanRoute
+  '/cek-status': typeof CekStatusRoute
+  '/ruangan': typeof RuanganRoute
+  '/api/public/room-photo': typeof ApiPublicRoomPhotoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/ajukan': typeof AjukanRoute
+  '/cek-status': typeof CekStatusRoute
+  '/ruangan': typeof RuanganRoute
+  '/api/public/room-photo': typeof ApiPublicRoomPhotoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/ajukan'
+    | '/cek-status'
+    | '/ruangan'
+    | '/api/public/room-photo'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/admin'
+    | '/ajukan'
+    | '/cek-status'
+    | '/ruangan'
+    | '/api/public/room-photo'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/ajukan'
+    | '/cek-status'
+    | '/ruangan'
+    | '/api/public/room-photo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
+  AjukanRoute: typeof AjukanRoute
+  CekStatusRoute: typeof CekStatusRoute
+  RuanganRoute: typeof RuanganRoute
+  ApiPublicRoomPhotoRoute: typeof ApiPublicRoomPhotoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +117,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ajukan': {
+      id: '/ajukan'
+      path: '/ajukan'
+      fullPath: '/ajukan'
+      preLoaderRoute: typeof AjukanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cek-status': {
+      id: '/cek-status'
+      path: '/cek-status'
+      fullPath: '/cek-status'
+      preLoaderRoute: typeof CekStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ruangan': {
+      id: '/ruangan'
+      path: '/ruangan'
+      fullPath: '/ruangan'
+      preLoaderRoute: typeof RuanganRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/room-photo': {
+      id: '/api/public/room-photo'
+      path: '/api/public/room-photo'
+      fullPath: '/api/public/room-photo'
+      preLoaderRoute: typeof ApiPublicRoomPhotoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
+  AjukanRoute: AjukanRoute,
+  CekStatusRoute: CekStatusRoute,
+  RuanganRoute: RuanganRoute,
+  ApiPublicRoomPhotoRoute: ApiPublicRoomPhotoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
