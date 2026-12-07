@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "events": {
+    "project.booking_request_submitted": {
+      "event_schema_version": 1,
+      "description": "Pengajuan peminjaman ruangan berhasil dikirim dan mendapat nomor pengajuan.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "participants": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "requester_type": {
+            "enum": [
+              "mahasiswa",
+              "dosen",
+              "staf",
+              "organisasi"
+            ],
+            "type": "string"
+          },
+          "room_category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requester_type",
+          "room_category",
+          "participants"
+        ],
+        "type": "object"
+      }
+    },
+    "project.room_availability_filter_used": {
+      "event_schema_version": 1,
+      "description": "Pengguna mengubah pilihan antara hanya ruangan tersedia dan semua status ruangan.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "enum": [
+              "available",
+              "all"
+            ],
+            "type": "string"
+          },
+          "result_count": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filter",
+          "result_count"
+        ],
+        "type": "object"
+      }
+    },
+    "project.room_search": {
+      "event_schema_version": 1,
+      "description": "Pengguna mengetik pencarian ruangan yang tidak kosong pada halaman daftar ruangan.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "availability_filter": {
+            "enum": [
+              "available",
+              "all"
+            ],
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "query_length": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query_length",
+          "category",
+          "availability_filter"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}

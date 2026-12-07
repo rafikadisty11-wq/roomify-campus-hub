@@ -192,6 +192,11 @@ function AjukanPage() {
       } else {
         setTicketCode(res.ticketCode);
         setStep("done");
+        window.__lovableEvents?.track?.("project.booking_request_submitted", {
+          requester_type: requesterType,
+          room_category: selectedRoom?.category ?? "unknown",
+          participants: Number(participants),
+        });
         await queryClient.invalidateQueries({ queryKey: ["public-schedule"] });
         toast.success("Pengajuan peminjaman berhasil dikirim!");
       }

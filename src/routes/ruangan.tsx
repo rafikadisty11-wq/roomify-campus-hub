@@ -174,7 +174,17 @@ function RuanganPage() {
                 <Input
                   id="search-room"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setSearch(value);
+                    if (value.trim()) {
+                      window.__lovableEvents?.track?.("project.room_search", {
+                        query_length: value.trim().length,
+                        category,
+                        availability_filter: availabilityFilter,
+                      });
+                    }
+                  }}
                   placeholder="Contoh: Auditorium, Gedung A"
                   className="pl-9"
                 />
@@ -263,7 +273,19 @@ function RuanganPage() {
               <select
                 id="availability-filter"
                 value={availabilityFilter}
-                onChange={(e) => setAvailabilityFilter(e.target.value as "available" | "all")}
+                onChange={(e) => {
+                  const value = e.target.value as "available" | "all";
+                  setAvailabilityFilter(value);
+                  window.__lovableEvents?.track?.("project.room_availability_filter_used", {
+                    filter: value,
+                    result_count:
+                      value === "all"
+                        ? filteredRooms.length
+                        : filteredRooms.filter(
+                            (room) => getRoomStatus(room.id, room.is_active) === "available",
+                          ).length,
+                  });
+                }}
                 className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 <option value="available">Hanya yang Tersedia</option>
