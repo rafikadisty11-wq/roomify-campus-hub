@@ -11,8 +11,9 @@ import { getPublicCatalogFn, getPublicScheduleFn } from "@/lib/roomify.functions
 import {
   formatDateId,
   formatTimeShort,
+  getRoomAvailability,
   ROOM_CATEGORIES,
-  timeToMinutes,
+  type RoomAvailability,
 } from "@/lib/roomify-rules";
 
 const catalogQueryOptions = queryOptions({
@@ -26,10 +27,14 @@ export const Route = createFileRoute("/ruangan")({
       { title: "Cari Ruangan & Ketersediaan — ROOMIFY" },
       {
         name: "description",
-        content: "Daftar ruangan kampus, filter kapasitas dan fasilitas, serta kalender ketersediaan real-time.",
+        content:
+          "Daftar ruangan kampus, filter kapasitas dan fasilitas, serta kalender ketersediaan real-time.",
       },
       { property: "og:title", content: "Cari Ruangan & Ketersediaan — ROOMIFY" },
-      { property: "og:description", content: "Temukan ruangan kampus yang tersedia dan cek jadwal tanpa login." },
+      {
+        property: "og:description",
+        content: "Temukan ruangan kampus yang tersedia dan cek jadwal tanpa login.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -45,8 +50,6 @@ function todayIso(): string {
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
-
-type RoomAvailability = "available" | "pending" | "booked" | "maintenance";
 
 const AVAIL_BADGE: Record<RoomAvailability, { label: string; className: string }> = {
   available: {
@@ -78,30 +81,30 @@ function RuanganPage() {
   const [startTime, setStartTime] = useState("08:00");
   const [endTime, setEndTime] = useState("10:00");
   const [viewMode, setViewMode] = useState<"daftar" | "kalender">("daftar");
+  const [availabilityFilter, setAvailabilityFilter] = useState<"available" | "all">("available");
 
-  const { data: schedule = [] } = useQuery({
+  const scheduleQuery = useQuery({
     queryKey: ["public-schedule", selectedDate],
     queryFn: () => getPublicScheduleFn({ data: { from: selectedDate, to: selectedDate } }),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
   });
+  const schedule = scheduleQuery.data ?? [];
+  const scheduleReady = !scheduleQuery.isPending && !scheduleQuery.isError;
 
-  const getRoomStatus = (roomId: string, isActive: boolean): RoomAvailability => {
-    if (!isActive) return "maintenance";
-    const inMaint = catalog.maintenances.some(
-      (m) => m.room_id === roomId && selectedDate >= m.start_date && selectedDate <= m.end_date,
-    );
-    if (inMaint) return "maintenance";
-    const sM = timeToMinutes(startTime);
-    const eM = timeToMinutes(endTime);
-    const overlapping = schedule.filter((slot) => {
-      if (slot.room_id !== roomId) return false;
-      const ss = timeToMinutes(slot.start_time);
-      const se = timeToMinutes(slot.end_time);
-      return ss < eM && se > sM;
+  const getRoomStatus = (roomId: string, isActive: boolean): RoomAvailability =>
+    getRoomAvailability({
+      roomId,
+      roomActive: isActive,
+      date: selectedDate,
+      startTime,
+      endTime,
+      bufferMinutes: catalog.settings?.buffer_minutes ?? 15,
+      maintenances: catalog.maintenances,
+      schedule,
     });
-    if (overlapping.some((o) => o.status === "disetujui")) return "booked";
-    if (overlapping.some((o) => o.status === "menunggu")) return "pending";
-    return "available";
-  };
 
   const filteredRooms = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -117,6 +120,11 @@ function RuanganPage() {
       return true;
     });
   }, [catalog.rooms, category, facilityFilter, locationFilter, minCapacity, search]);
+
+  const visibleRooms = filteredRooms.filter(
+    (room) =>
+      availabilityFilter === "all" || getRoomStatus(room.id, room.is_active) === "available",
+  );
 
   return (
     <PublicShell>
@@ -136,7 +144,9 @@ function RuanganPage() {
               type="button"
               onClick={() => setViewMode("daftar")}
               className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                viewMode === "daftar" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+                viewMode === "daftar"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground"
               }`}
             >
               Daftar Ruangan
@@ -145,7 +155,9 @@ function RuanganPage() {
               type="button"
               onClick={() => setViewMode("kalender")}
               className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                viewMode === "kalender" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+                viewMode === "kalender"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground"
               }`}
             >
               Kalender Ketersediaan
@@ -246,8 +258,45 @@ function RuanganPage() {
                 className="mt-1.5"
               />
             </div>
+            <div>
+              <Label htmlFor="availability-filter">Daftar yang Ditampilkan</Label>
+              <select
+                id="availability-filter"
+                value={availabilityFilter}
+                onChange={(e) => setAvailabilityFilter(e.target.value as "available" | "all")}
+                className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="available">Hanya yang Tersedia</option>
+                <option value="all">Semua Status Ruangan</option>
+              </select>
+            </div>
           </CardContent>
         </Card>
+
+        <p className="mt-3 text-xs text-muted-foreground">
+          Ruangan yang sudah disetujui pada tanggal dan jam tersebut otomatis tidak masuk daftar
+          tersedia, termasuk selama waktu jeda {catalog.settings?.buffer_minutes ?? 15} menit.
+        </p>
+
+        {scheduleQuery.isError && (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-status-booked-bg p-4 text-sm text-status-booked"
+          >
+            <span>
+              Jadwal terbaru gagal dimuat. Pengajuan dinonaktifkan agar tidak menampilkan status
+              yang keliru.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void scheduleQuery.refetch()}
+            >
+              Coba Muat Ulang
+            </Button>
+          </div>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
           <span className="font-medium text-muted-foreground">Penanda Ketersediaan:</span>
@@ -263,14 +312,26 @@ function RuanganPage() {
 
         {viewMode === "daftar" ? (
           <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredRooms.length === 0 ? (
+            {visibleRooms.length === 0 ? (
               <p className="col-span-full rounded-xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-                Tidak ada ruangan yang cocok dengan filter Anda.
+                {availabilityFilter === "available"
+                  ? "Tidak ada ruangan yang tersedia pada tanggal dan jam tersebut. Coba ubah waktu atau pilih Semua Status Ruangan."
+                  : "Tidak ada ruangan yang cocok dengan filter Anda."}
               </p>
             ) : (
-              filteredRooms.map((room) => {
+              visibleRooms.map((room) => {
                 const status = getRoomStatus(room.id, room.is_active);
-                const badge = AVAIL_BADGE[status];
+                const badge = scheduleQuery.isPending
+                  ? {
+                      label: "Memeriksa Jadwal...",
+                      className: "border-border bg-secondary text-secondary-foreground",
+                    }
+                  : scheduleQuery.isError
+                    ? {
+                        label: "Jadwal Belum Termuat",
+                        className: "border-border bg-secondary text-secondary-foreground",
+                      }
+                    : AVAIL_BADGE[status];
                 return (
                   <Card key={room.id} className="flex flex-col overflow-hidden">
                     <div className="relative h-44 w-full bg-muted">
@@ -313,7 +374,8 @@ function RuanganPage() {
                         </p>
                         <p className="flex items-center gap-2">
                           <Clock className="h-4 w-4 shrink-0 text-primary/70" />
-                          Operasional {formatTimeShort(room.open_time)} – {formatTimeShort(room.close_time)} WIB
+                          Operasional {formatTimeShort(room.open_time)} –{" "}
+                          {formatTimeShort(room.close_time)} WIB
                         </p>
                       </div>
                       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -327,23 +389,29 @@ function RuanganPage() {
                         ))}
                       </div>
                       <div className="mt-auto pt-5">
-                        <Button
-                          asChild
-                          className="w-full"
-                          disabled={status === "maintenance" || status === "booked"}
-                        >
-                          <Link
-                            to="/ajukan"
-                            search={{
-                              roomId: room.id,
-                              date: selectedDate,
-                              start: startTime,
-                              end: endTime,
-                            }}
-                          >
-                            Ajukan Peminjaman
-                          </Link>
-                        </Button>
+                        {scheduleReady && status !== "maintenance" && status !== "booked" ? (
+                          <Button asChild className="w-full">
+                            <Link
+                              to="/ajukan"
+                              search={{
+                                roomId: room.id,
+                                date: selectedDate,
+                                start: startTime,
+                                end: endTime,
+                              }}
+                            >
+                              {status === "pending" ? "Tetap Ajukan" : "Ajukan Peminjaman"}
+                            </Link>
+                          </Button>
+                        ) : (
+                          <Button className="w-full" disabled>
+                            {!scheduleReady
+                              ? "Menunggu Jadwal Terbaru"
+                              : status === "booked"
+                                ? "Tidak Tersedia"
+                                : "Tidak Dapat Diajukan"}
+                          </Button>
+                        )}
                       </div>
                     </CardContent>
                   </Card>
@@ -373,6 +441,7 @@ function RuanganPage() {
                   const slots = schedule
                     .filter((s) => s.room_id === room.id)
                     .sort((a, b) => a.start_time.localeCompare(b.start_time));
+                  const status = getRoomStatus(room.id, room.is_active);
                   return (
                     <div
                       key={room.id}
@@ -381,14 +450,16 @@ function RuanganPage() {
                       <div className="min-w-52">
                         <p className="font-semibold text-foreground">{room.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          {room.location} · Maks. {room.capacity} org · {formatTimeShort(room.open_time)}–
-                          {formatTimeShort(room.close_time)}
+                          {room.location} · Maks. {room.capacity} org ·{" "}
+                          {formatTimeShort(room.open_time)}–{formatTimeShort(room.close_time)}
                         </p>
                       </div>
                       <div className="flex flex-1 flex-wrap gap-2">
                         {!room.is_active || maint ? (
                           <span className="rounded-md border border-status-maintenance/30 bg-status-maintenance-bg px-3 py-1 text-xs font-medium text-status-maintenance">
-                            {maint ? `Pemeliharaan / Tutup (${maint.reason ?? "Dijadwalkan"})` : "Tidak Beroperasi"}
+                            {maint
+                              ? `Pemeliharaan / Tutup (${maint.reason ?? "Dijadwalkan"})`
+                              : "Tidak Beroperasi"}
                           </span>
                         ) : slots.length === 0 ? (
                           <span className="rounded-md border border-status-available/30 bg-status-available-bg px-3 py-1 text-xs font-medium text-status-available">
@@ -410,19 +481,25 @@ function RuanganPage() {
                           ))
                         )}
                       </div>
-                      <Button
-                        asChild
-                        size="sm"
-                        variant="outline"
-                        disabled={!room.is_active || Boolean(maint)}
-                      >
-                        <Link
-                          to="/ajukan"
-                          search={{ roomId: room.id, date: selectedDate, start: startTime, end: endTime }}
-                        >
-                          Pilih
-                        </Link>
-                      </Button>
+                      {scheduleReady && status !== "maintenance" && status !== "booked" ? (
+                        <Button asChild size="sm" variant="outline">
+                          <Link
+                            to="/ajukan"
+                            search={{
+                              roomId: room.id,
+                              date: selectedDate,
+                              start: startTime,
+                              end: endTime,
+                            }}
+                          >
+                            {status === "pending" ? "Tetap Ajukan" : "Pilih"}
+                          </Link>
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" disabled>
+                          {status === "booked" ? "Tidak Tersedia" : "Tidak Dapat Dipilih"}
+                        </Button>
+                      )}
                     </div>
                   );
                 })}

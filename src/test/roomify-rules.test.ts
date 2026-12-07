@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bookingFormSchema,
   buildCsv,
+  getRoomAvailability,
   validateBookingRules,
   type BookingRuleInput,
 } from "@/lib/roomify-rules";
@@ -23,6 +24,55 @@ const baseRule: BookingRuleInput = {
   bufferMinutes: 15,
 };
 
+describe("ROOMIFY room availability", () => {
+  const availabilityBase = {
+    roomId: "room-a",
+    roomActive: true,
+    date: "2026-12-10",
+    startTime: "09:00",
+    endTime: "11:00",
+    bufferMinutes: 15,
+    maintenances: [],
+    schedule: [
+      {
+        room_id: "room-a",
+        start_time: "09:00",
+        end_time: "11:00",
+        status: "disetujui" as const,
+      },
+    ],
+  };
+
+  it("marks an approved overlapping room as booked", () => {
+    expect(getRoomAvailability(availabilityBase)).toBe("booked");
+  });
+
+  it("keeps an approved room unavailable during the 15 minute buffer", () => {
+    expect(getRoomAvailability({ ...availabilityBase, startTime: "11:10", endTime: "12:00" })).toBe(
+      "booked",
+    );
+  });
+
+  it("makes the room available after the buffer ends", () => {
+    expect(getRoomAvailability({ ...availabilityBase, startTime: "11:15", endTime: "12:00" })).toBe(
+      "available",
+    );
+  });
+
+  it("does not mark a different room as booked", () => {
+    expect(getRoomAvailability({ ...availabilityBase, roomId: "room-b" })).toBe("available");
+  });
+
+  it("marks an overlapping unapproved request as pending instead of booked", () => {
+    expect(
+      getRoomAvailability({
+        ...availabilityBase,
+        schedule: [{ ...availabilityBase.schedule[0]!, status: "menunggu" }],
+      }),
+    ).toBe("pending");
+  });
+});
+
 describe("ROOMIFY booking rules", () => {
   it("accepts a valid booking request", () => {
     expect(validateBookingRules(baseRule)).toBeNull();
@@ -33,11 +83,15 @@ describe("ROOMIFY booking rules", () => {
   });
 
   it("rejects end time earlier than or equal to start time", () => {
-    expect(validateBookingRules({ ...baseRule, startTime: "11:00", endTime: "10:00" })).toBe("TIME_ORDER");
+    expect(validateBookingRules({ ...baseRule, startTime: "11:00", endTime: "10:00" })).toBe(
+      "TIME_ORDER",
+    );
   });
 
   it("rejects booking outside room operating hours", () => {
-    expect(validateBookingRules({ ...baseRule, startTime: "06:30", endTime: "08:00" })).toBe("OUTSIDE_HOURS");
+    expect(validateBookingRules({ ...baseRule, startTime: "06:30", endTime: "08:00" })).toBe(
+      "OUTSIDE_HOURS",
+    );
   });
 
   it("rejects participants exceeding room capacity", () => {
@@ -49,7 +103,9 @@ describe("ROOMIFY booking rules", () => {
   });
 
   it("rejects booking overlapping approved slot including buffer", () => {
-    expect(validateBookingRules({ ...baseRule, startTime: "12:00", endTime: "12:50" })).toBe("SLOT_TAKEN");
+    expect(validateBookingRules({ ...baseRule, startTime: "12:00", endTime: "12:50" })).toBe(
+      "SLOT_TAKEN",
+    );
   });
 
   it("rejects booking on campus holiday", () => {
@@ -67,9 +123,15 @@ describe("ROOMIFY booking rules", () => {
       start_time: "09:00",
       end_time: "11:00",
     };
-    expect(bookingFormSchema.safeParse({ ...common, requester_type: "mahasiswa" }).success).toBe(false);
+    expect(bookingFormSchema.safeParse({ ...common, requester_type: "mahasiswa" }).success).toBe(
+      false,
+    );
     expect(
-      bookingFormSchema.safeParse({ ...common, requester_type: "dosen", faculty: "Fakultas Ekonomi" }).success,
+      bookingFormSchema.safeParse({
+        ...common,
+        requester_type: "dosen",
+        faculty: "Fakultas Ekonomi",
+      }).success,
     ).toBe(true);
   });
 

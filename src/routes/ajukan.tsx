@@ -1,4 +1,4 @@
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, Copy, Printer, ShieldAlert } from "lucide-react";
@@ -11,12 +11,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { getPublicCatalogFn, submitBookingFn } from "@/lib/roomify.functions";
+import { getPublicCatalogFn, getPublicScheduleFn, submitBookingFn } from "@/lib/roomify.functions";
 import {
   bookingFormSchema,
   formatDateId,
   formatTimeShort,
+  getRoomAvailability,
+  mapServerError,
   REQUESTER_LABELS,
+  validateBookingRules,
   type RequesterType,
 } from "@/lib/roomify-rules";
 
@@ -39,10 +42,14 @@ export const Route = createFileRoute("/ajukan")({
       { title: "Ajukan Peminjaman Ruangan — ROOMIFY" },
       {
         name: "description",
-        content: "Formulir pengajuan peminjaman ruangan kampus tanpa login untuk mahasiswa, dosen, staf, dan organisasi.",
+        content:
+          "Formulir pengajuan peminjaman ruangan kampus tanpa login untuk mahasiswa, dosen, staf, dan organisasi.",
       },
       { property: "og:title", content: "Ajukan Peminjaman Ruangan — ROOMIFY" },
-      { property: "og:description", content: "Ajukan peminjaman ruangan kampus secara online di ROOMIFY." },
+      {
+        property: "og:description",
+        content: "Ajukan peminjaman ruangan kampus secara online di ROOMIFY.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -51,12 +58,18 @@ export const Route = createFileRoute("/ajukan")({
   component: AjukanPage,
 });
 
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function tomorrowIso(): string {
   const d = new Date(Date.now() + 2 * 86400_000);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function AjukanPage() {
+  const queryClient = useQueryClient();
   const { data: catalog } = useSuspenseQuery(catalogQueryOptions);
   const search = Route.useSearch();
   const submitBooking = useServerFn(submitBookingFn);
@@ -84,6 +97,27 @@ function AjukanPage() {
   const [ticketCode, setTicketCode] = useState<string | null>(null);
 
   const selectedRoom = catalog.rooms.find((r) => r.id === roomId);
+  const scheduleQuery = useQuery({
+    queryKey: ["public-schedule", bookingDate],
+    queryFn: () => getPublicScheduleFn({ data: { from: bookingDate, to: bookingDate } }),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
+  });
+  const schedule = scheduleQuery.data ?? [];
+  const selectedAvailability = selectedRoom
+    ? getRoomAvailability({
+        roomId: selectedRoom.id,
+        roomActive: selectedRoom.is_active,
+        date: bookingDate,
+        startTime,
+        endTime,
+        bufferMinutes: catalog.settings?.buffer_minutes ?? 15,
+        maintenances: catalog.maintenances,
+        schedule,
+      })
+    : "maintenance";
 
   const buildPayload = () => ({
     requester_type: requesterType,
@@ -112,9 +146,37 @@ function AjukanPage() {
       setFormError(parsed.error.issues[0]?.message ?? "Periksa kembali isian formulir Anda.");
       return;
     }
-    if (selectedRoom && Number(participants) > selectedRoom.capacity) {
-      setFormError(`Jumlah peserta melebihi kapasitas ruangan (${selectedRoom.capacity} orang).`);
+    if (scheduleQuery.isPending) {
+      setFormError("Jadwal terbaru sedang diperiksa. Tunggu sebentar lalu coba kembali.");
       return;
+    }
+    if (scheduleQuery.isError) {
+      setFormError("Jadwal terbaru gagal dimuat. Muat ulang jadwal sebelum melanjutkan pengajuan.");
+      return;
+    }
+    if (selectedRoom) {
+      const ruleError = validateBookingRules({
+        bookingDate,
+        todayDate: todayIso(),
+        startTime,
+        endTime,
+        participants: Number(participants),
+        roomCapacity: selectedRoom.capacity,
+        roomOpenTime: selectedRoom.open_time,
+        roomCloseTime: selectedRoom.close_time,
+        roomActive: selectedRoom.is_active,
+        maxDurationMinutes: catalog.settings?.max_duration_minutes ?? 480,
+        holidays: catalog.settings?.holidays ?? [],
+        maintenanceRanges: catalog.maintenances.filter((m) => m.room_id === selectedRoom.id),
+        approvedSlots: schedule.filter(
+          (slot) => slot.room_id === selectedRoom.id && slot.status === "disetujui",
+        ),
+        bufferMinutes: catalog.settings?.buffer_minutes ?? 15,
+      });
+      if (ruleError) {
+        setFormError(mapServerError(ruleError));
+        return;
+      }
     }
     setStep("review");
   }
@@ -130,6 +192,7 @@ function AjukanPage() {
       } else {
         setTicketCode(res.ticketCode);
         setStep("done");
+        await queryClient.invalidateQueries({ queryKey: ["public-schedule"] });
         toast.success("Pengajuan peminjaman berhasil dikirim!");
       }
     } catch {
@@ -419,12 +482,56 @@ function AjukanPage() {
                     />
                   </div>
                 </div>
+                <div className="sm:col-span-2">
+                  {scheduleQuery.isPending ? (
+                    <p className="rounded-lg border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">
+                      Sedang memeriksa jadwal terbaru ruangan...
+                    </p>
+                  ) : scheduleQuery.isError ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-status-booked-bg p-3 text-sm text-status-booked">
+                      <span>Jadwal gagal diperiksa. Pengajuan belum dapat dilanjutkan.</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void scheduleQuery.refetch()}
+                      >
+                        Muat Ulang Jadwal
+                      </Button>
+                    </div>
+                  ) : selectedAvailability === "booked" ? (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-status-booked/30 bg-status-booked-bg p-3 text-sm text-status-booked"
+                    >
+                      Ruangan ini sudah disetujui untuk jadwal yang bertabrakan, termasuk waktu
+                      jeda. Silakan pilih ruangan, tanggal, atau jam lain.
+                    </p>
+                  ) : selectedAvailability === "maintenance" ? (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-status-maintenance/30 bg-status-maintenance-bg p-3 text-sm text-status-maintenance"
+                    >
+                      Ruangan tidak beroperasi atau sedang dalam pemeliharaan pada tanggal ini.
+                    </p>
+                  ) : selectedAvailability === "pending" ? (
+                    <p className="rounded-lg border border-status-pending/30 bg-status-pending-bg p-3 text-sm text-status-pending">
+                      Ada pengajuan lain yang menunggu persetujuan pada jam ini. Anda tetap dapat
+                      mengajukan, tetapi pengelola hanya dapat menyetujui satu jadwal yang tidak
+                      bertabrakan.
+                    </p>
+                  ) : (
+                    <p className="rounded-lg border border-status-available/30 bg-status-available-bg p-3 text-sm text-status-available">
+                      Ruangan tersedia pada tanggal dan jam pilihan Anda.
+                    </p>
+                  )}
+                </div>
               </CardContent>
             </Card>
 
             <div className="flex justify-end">
-              <Button type="submit" size="lg">
-                Periksa Ringkasan Pengajuan
+              <Button type="submit" size="lg" disabled={scheduleQuery.isPending}>
+                {scheduleQuery.isPending ? "Memeriksa Jadwal..." : "Periksa Ringkasan Pengajuan"}
               </Button>
             </div>
           </form>
@@ -529,9 +636,7 @@ function AjukanPage() {
                 <CheckCircle2 className="h-7 w-7" />
               </div>
               <CardTitle className="mt-3 text-2xl">Pengajuan Berhasil Dikirim</CardTitle>
-              <CardDescription>
-                Bukti Pengajuan Peminjaman Ruangan — ROOMIFY
-              </CardDescription>
+              <CardDescription>Bukti Pengajuan Peminjaman Ruangan — ROOMIFY</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="rounded-xl border-2 border-dashed border-primary/40 bg-accent/50 p-5 text-center">

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { History, Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -56,6 +57,7 @@ interface Props {
 }
 
 export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
+  const queryClient = useQueryClient();
   const setStatus = useServerFn(adminSetBookingStatusFn);
   const fetchHistory = useServerFn(getBookingHistoryFn);
 
@@ -69,7 +71,13 @@ export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
   const [applicantNote, setApplicantNote] = useState("");
   const [adminNote, setAdminNote] = useState("");
   const [history, setHistory] = useState<
-    Array<{ id: string; from_status: string | null; to_status: string; note: string | null; created_at: string }>
+    Array<{
+      id: string;
+      from_status: string | null;
+      to_status: string;
+      note: string | null;
+      created_at: string;
+    }>
   >([]);
   const [saving, setSaving] = useState(false);
 
@@ -81,7 +89,8 @@ export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
       if (statusFilter !== "all" && b.status !== statusFilter) return false;
       if (dateFilter && b.booking_date !== dateFilter) return false;
       if (q) {
-        const hay = `${b.ticket_hint} ${b.full_name} ${b.nim ?? ""} ${b.activity_name} ${b.organization_name ?? ""}`.toLowerCase();
+        const hay =
+          `${b.ticket_hint} ${b.full_name} ${b.nim ?? ""} ${b.activity_name} ${b.organization_name ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -122,6 +131,7 @@ export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
       } else {
         toast.success(`Status pengajuan diubah menjadi ${STATUS_META[status].label}.`);
         setSelected(null);
+        await queryClient.invalidateQueries({ queryKey: ["public-schedule"] });
         onRefresh();
       }
     } catch {
@@ -285,14 +295,15 @@ export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
                   <div>
                     <p className="text-xs text-muted-foreground">Ruangan &amp; Peserta</p>
                     <p className="font-medium">
-                      {selected.rooms?.name} ({selected.participants} / {selected.rooms?.capacity} org)
+                      {selected.rooms?.name} ({selected.participants} / {selected.rooms?.capacity}{" "}
+                      org)
                     </p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">Jadwal</p>
                     <p className="font-medium">
-                      {formatDateId(selected.booking_date)} · {formatTimeShort(selected.start_time)}–
-                      {formatTimeShort(selected.end_time)}
+                      {formatDateId(selected.booking_date)} · {formatTimeShort(selected.start_time)}
+                      –{formatTimeShort(selected.end_time)}
                     </p>
                   </div>
                   <div className="sm:col-span-2">
@@ -316,7 +327,9 @@ export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
                 </div>
 
                 <div>
-                  <Label htmlFor="admin-note">Catatan Internal Admin (tidak tampil ke publik)</Label>
+                  <Label htmlFor="admin-note">
+                    Catatan Internal Admin (tidak tampil ke publik)
+                  </Label>
                   <Textarea
                     id="admin-note"
                     rows={2}
@@ -369,7 +382,10 @@ export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
                     </p>
                     <ul className="mt-2 space-y-1.5 text-xs">
                       {history.map((h) => (
-                        <li key={h.id} className="flex justify-between gap-2 rounded bg-muted/40 px-3 py-1.5">
+                        <li
+                          key={h.id}
+                          className="flex justify-between gap-2 rounded bg-muted/40 px-3 py-1.5"
+                        >
                           <span>
                             {h.from_status ? `${h.from_status} → ` : ""}
                             <strong>{h.to_status}</strong>

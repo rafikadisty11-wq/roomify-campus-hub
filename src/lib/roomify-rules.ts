@@ -11,12 +11,7 @@ export const ROOM_CATEGORIES = [
 ] as const;
 
 export type BookingStatus =
-  | "menunggu"
-  | "disetujui"
-  | "ditolak"
-  | "dibatalkan"
-  | "selesai"
-  | "perlu_perbaikan";
+  "menunggu" | "disetujui" | "ditolak" | "dibatalkan" | "selesai" | "perlu_perbaikan";
 
 export type RequesterType = "mahasiswa" | "dosen" | "staf" | "organisasi";
 
@@ -27,10 +22,7 @@ export const REQUESTER_LABELS: Record<RequesterType, string> = {
   organisasi: "Perwakilan Organisasi Kampus",
 };
 
-export const STATUS_META: Record<
-  BookingStatus,
-  { label: string; className: string }
-> = {
+export const STATUS_META: Record<BookingStatus, { label: string; className: string }> = {
   menunggu: {
     label: "Menunggu Persetujuan",
     className: "bg-status-pending-bg text-status-pending border-status-pending/30",
@@ -118,6 +110,50 @@ export interface BookingRuleInput {
   bufferMinutes: number;
 }
 
+export type RoomAvailability = "available" | "pending" | "booked" | "maintenance";
+
+export interface RoomAvailabilityInput {
+  roomId: string;
+  roomActive: boolean;
+  date: string;
+  startTime: string;
+  endTime: string;
+  bufferMinutes: number;
+  maintenances: Array<{ room_id: string; start_date: string; end_date: string }>;
+  schedule: Array<{
+    room_id: string;
+    start_time: string;
+    end_time: string;
+    status: BookingStatus;
+  }>;
+}
+
+export function getRoomAvailability(input: RoomAvailabilityInput): RoomAvailability {
+  if (!input.roomActive) return "maintenance";
+  if (
+    input.maintenances.some(
+      (m) => m.room_id === input.roomId && input.date >= m.start_date && input.date <= m.end_date,
+    )
+  ) {
+    return "maintenance";
+  }
+
+  const start = timeToMinutes(input.startTime);
+  const end = timeToMinutes(input.endTime);
+  const overlapping = input.schedule.filter((slot) => {
+    if (slot.room_id !== input.roomId) return false;
+    if (slot.status !== "disetujui" && slot.status !== "menunggu") return false;
+    return (
+      timeToMinutes(slot.start_time) < end + input.bufferMinutes &&
+      timeToMinutes(slot.end_time) + input.bufferMinutes > start
+    );
+  });
+
+  if (overlapping.some((slot) => slot.status === "disetujui")) return "booked";
+  if (overlapping.some((slot) => slot.status === "menunggu")) return "pending";
+  return "available";
+}
+
 export function validateBookingRules(input: BookingRuleInput): string | null {
   if (!input.roomActive) return "ROOM_UNAVAILABLE";
   if (input.bookingDate < input.todayDate) return "DATE_PAST";
@@ -168,19 +204,42 @@ export const bookingFormSchema = z
   })
   .superRefine((val, ctx) => {
     if (val.requester_type === "mahasiswa") {
-      if (!val.nim || val.nim.length < 3) ctx.addIssue({ code: "custom", path: ["nim"], message: "NIM wajib diisi" });
-      if (!val.faculty) ctx.addIssue({ code: "custom", path: ["faculty"], message: "Fakultas wajib diisi" });
-      if (!val.study_program) ctx.addIssue({ code: "custom", path: ["study_program"], message: "Program studi wajib diisi" });
-      if (!val.cohort) ctx.addIssue({ code: "custom", path: ["cohort"], message: "Angkatan wajib diisi" });
+      if (!val.nim || val.nim.length < 3)
+        ctx.addIssue({ code: "custom", path: ["nim"], message: "NIM wajib diisi" });
+      if (!val.faculty)
+        ctx.addIssue({ code: "custom", path: ["faculty"], message: "Fakultas wajib diisi" });
+      if (!val.study_program)
+        ctx.addIssue({
+          code: "custom",
+          path: ["study_program"],
+          message: "Program studi wajib diisi",
+        });
+      if (!val.cohort)
+        ctx.addIssue({ code: "custom", path: ["cohort"], message: "Angkatan wajib diisi" });
     } else if (val.requester_type === "dosen") {
-      if (!val.faculty) ctx.addIssue({ code: "custom", path: ["faculty"], message: "Fakultas / unit kerja wajib diisi" });
+      if (!val.faculty)
+        ctx.addIssue({
+          code: "custom",
+          path: ["faculty"],
+          message: "Fakultas / unit kerja wajib diisi",
+        });
     } else if (val.requester_type === "staf") {
-      if (!val.work_unit) ctx.addIssue({ code: "custom", path: ["work_unit"], message: "Unit kerja wajib diisi" });
+      if (!val.work_unit)
+        ctx.addIssue({ code: "custom", path: ["work_unit"], message: "Unit kerja wajib diisi" });
     } else if (val.requester_type === "organisasi") {
-      if (!val.organization_name) ctx.addIssue({ code: "custom", path: ["organization_name"], message: "Nama organisasi wajib diisi" });
+      if (!val.organization_name)
+        ctx.addIssue({
+          code: "custom",
+          path: ["organization_name"],
+          message: "Nama organisasi wajib diisi",
+        });
     }
     if (timeToMinutes(val.end_time) <= timeToMinutes(val.start_time)) {
-      ctx.addIssue({ code: "custom", path: ["end_time"], message: "Jam selesai harus lebih besar dari jam mulai" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["end_time"],
+        message: "Jam selesai harus lebih besar dari jam mulai",
+      });
     }
   });
 
