@@ -10,6 +10,16 @@ export const Route = createFileRoute("/api/public/room-photo")({
           return new Response("Not found", { status: 404 });
         }
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const publicPhotoUrl = `/api/public/room-photo?path=${encodeURIComponent(path)}`;
+        const { data: publishedRooms, error: roomError } = await supabaseAdmin
+          .from("rooms")
+          .select("id")
+          .eq("is_active", true)
+          .eq("photo_url", publicPhotoUrl)
+          .limit(1);
+        if (roomError || !publishedRooms?.length) {
+          return new Response("Not found", { status: 404 });
+        }
         const { data, error } = await supabaseAdmin.storage.from("room-photos").download(path);
         if (error || !data) {
           return new Response("Not found", { status: 404 });

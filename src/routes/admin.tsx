@@ -261,6 +261,14 @@ function AdminPortalPage() {
     maintenances.filter((m) => today >= m.start_date && today <= m.end_date).map((m) => m.room_id),
   );
 
+  async function refreshData() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["public-catalog"] }),
+      queryClient.invalidateQueries({ queryKey: ["public-schedule"] }),
+      refetch(),
+    ]);
+  }
+
   const metrics = [
     { label: "Total Ruangan", value: rooms.length },
     { label: "Ruangan Aktif", value: rooms.filter((r) => r.is_active).length },
@@ -390,17 +398,17 @@ function AdminPortalPage() {
           )}
 
           {tab === "pengajuan" && (
-            <AdminBookingsTab bookings={bookings} rooms={rooms} onRefresh={() => void refetch()} />
+            <AdminBookingsTab bookings={bookings} rooms={rooms} onRefresh={() => void refreshData()} />
           )}
           {tab === "kalender" && (
             <AdminCalendarTab bookings={bookings} rooms={rooms} maintenances={maintenances} />
           )}
-          {tab === "ruangan" && <AdminRoomsTab rooms={rooms} onRefresh={() => void refetch()} />}
+          {tab === "ruangan" && <AdminRoomsTab rooms={rooms} onRefresh={() => void refreshData()} />}
           {tab === "pemeliharaan" && (
             <AdminMaintenanceTab
               rooms={rooms}
               maintenances={maintenances}
-              onRefresh={() => void refetch()}
+              onRefresh={() => void refreshData()}
             />
           )}
           {tab === "laporan" && <AdminReportsTab bookings={bookings} />}
@@ -408,7 +416,7 @@ function AdminPortalPage() {
             <AdminSettingsTab
               settings={adminData?.settings ?? null}
               auditLogs={adminData?.auditLogs ?? []}
-              onRefresh={() => void refetch()}
+              onRefresh={() => void refreshData()}
             />
           )}
         </main>

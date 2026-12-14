@@ -8,6 +8,13 @@
       "when": 1796295151531,
       "tag": "0000_roomify_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797212303884,
+      "tag": "0001_roomify_audit_security_rules",
+      "breakpoints": true
     }
   ]
 }

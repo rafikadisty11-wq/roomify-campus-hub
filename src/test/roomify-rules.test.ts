@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adminStatusInputSchema,
   bookingFormSchema,
   buildCsv,
   getRoomAvailability,
@@ -29,8 +30,12 @@ describe("ROOMIFY room availability", () => {
     roomId: "room-a",
     roomActive: true,
     date: "2026-12-10",
+    todayDate: "2026-12-03",
     startTime: "09:00",
     endTime: "11:00",
+    roomOpenTime: "07:00",
+    roomCloseTime: "21:00",
+    holidays: ["2026-12-25"],
     bufferMinutes: 15,
     maintenances: [],
     schedule: [
@@ -70,6 +75,54 @@ describe("ROOMIFY room availability", () => {
         schedule: [{ ...availabilityBase.schedule[0]!, status: "menunggu" }],
       }),
     ).toBe("pending");
+  });
+
+  it("rejects times outside room operating hours", () => {
+    expect(getRoomAvailability({ ...availabilityBase, startTime: "06:30" })).toBe("unavailable");
+  });
+
+  it("rejects campus holidays", () => {
+    expect(getRoomAvailability({ ...availabilityBase, date: "2026-12-25" })).toBe("unavailable");
+  });
+
+  it("rejects past dates", () => {
+    expect(getRoomAvailability({ ...availabilityBase, date: "2026-12-01" })).toBe("unavailable");
+  });
+
+  it("rejects an invalid time range", () => {
+    expect(getRoomAvailability({ ...availabilityBase, endTime: "09:00" })).toBe("unavailable");
+  });
+});
+
+describe("ROOMIFY admin decision notes", () => {
+  const base = { bookingId: "11111111-1111-4111-8111-111111111111" };
+
+  it("requires a rejection reason", () => {
+    expect(adminStatusInputSchema.safeParse({ ...base, status: "ditolak" }).success).toBe(false);
+    expect(
+      adminStatusInputSchema.safeParse({
+        ...base,
+        status: "ditolak",
+        applicantNote: "Jadwal bertabrakan dengan kegiatan lain.",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("requires clear instructions when requesting corrections", () => {
+    expect(adminStatusInputSchema.safeParse({ ...base, status: "perlu_perbaikan" }).success).toBe(
+      false,
+    );
+    expect(
+      adminStatusInputSchema.safeParse({
+        ...base,
+        status: "perlu_perbaikan",
+        applicantNote: "Perbaiki jumlah peserta sesuai kapasitas ruangan.",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("allows approval without an additional note", () => {
+    expect(adminStatusInputSchema.safeParse({ ...base, status: "disetujui" }).success).toBe(true);
   });
 });
 
@@ -139,4 +192,12 @@ describe("ROOMIFY booking rules", () => {
     const csv = buildCsv(["Ruangan", "Status"], [['Aula "Utama"', "disetujui"]]);
     expect(csv).toBe('"Ruangan","Status"\n"Aula ""Utama""","disetujui"');
   });
+
+  it.each(["=1+1", "+1+1", "-1+1", "@SUM(A1)", "  =1+1"])(
+    "neutralizes spreadsheet formula text: %s",
+    (value) => {
+      const csv = buildCsv(["Kegiatan"], [[value]]);
+      expect(csv).toContain(`"'${value}"`);
+    },
+  );
 });

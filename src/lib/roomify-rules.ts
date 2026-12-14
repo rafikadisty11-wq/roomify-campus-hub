@@ -60,6 +60,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   HOLIDAY: "Tanggal yang dipilih merupakan hari libur kampus.",
   MAINTENANCE: "Ruangan sedang dalam jadwal pemeliharaan atau ditutup sementara.",
   SLOT_TAKEN: "Slot waktu tersebut sudah disetujui untuk peminjaman lain (termasuk waktu jeda).",
+  NOTE_REQUIRED: "Catatan untuk pemohon wajib diisi saat menolak atau meminta perbaikan pengajuan.",
+  MAINTENANCE_CONFLICT: "Masih ada peminjaman yang disetujui pada rentang tanggal ini. Batalkan atau ubah jadwal peminjaman tersebut terlebih dahulu.",
+  INVALID_DATE_RANGE: "Tanggal selesai harus sama atau setelah tanggal mulai.",
   RATE_LIMITED: "Terlalu banyak percobaan. Silakan tunggu beberapa menit lalu coba lagi.",
   FORBIDDEN: "Anda tidak memiliki izin pengelola untuk tindakan ini.",
   NOT_FOUND: "Data pengajuan tidak ditemukan.",
@@ -110,14 +113,18 @@ export interface BookingRuleInput {
   bufferMinutes: number;
 }
 
-export type RoomAvailability = "available" | "pending" | "booked" | "maintenance";
+export type RoomAvailability = "available" | "pending" | "booked" | "maintenance" | "unavailable";
 
 export interface RoomAvailabilityInput {
   roomId: string;
   roomActive: boolean;
   date: string;
+  todayDate: string;
   startTime: string;
   endTime: string;
+  roomOpenTime: string;
+  roomCloseTime: string;
+  holidays: string[];
   bufferMinutes: number;
   maintenances: Array<{ room_id: string; start_date: string; end_date: string }>;
   schedule: Array<{
@@ -130,6 +137,17 @@ export interface RoomAvailabilityInput {
 
 export function getRoomAvailability(input: RoomAvailabilityInput): RoomAvailability {
   if (!input.roomActive) return "maintenance";
+  const start = timeToMinutes(input.startTime);
+  const end = timeToMinutes(input.endTime);
+  if (
+    input.date < input.todayDate ||
+    input.holidays.includes(input.date) ||
+    end <= start ||
+    start < timeToMinutes(input.roomOpenTime) ||
+    end > timeToMinutes(input.roomCloseTime)
+  ) {
+    return "unavailable";
+  }
   if (
     input.maintenances.some(
       (m) => m.room_id === input.roomId && input.date >= m.start_date && input.date <= m.end_date,
@@ -138,8 +156,6 @@ export function getRoomAvailability(input: RoomAvailabilityInput): RoomAvailabil
     return "maintenance";
   }
 
-  const start = timeToMinutes(input.startTime);
-  const end = timeToMinutes(input.endTime);
   const overlapping = input.schedule.filter((slot) => {
     if (slot.room_id !== input.roomId) return false;
     if (slot.status !== "disetujui" && slot.status !== "menunggu") return false;
@@ -243,7 +259,32 @@ export const bookingFormSchema = z
     }
   });
 
+export const adminStatusInputSchema = z
+  .object({
+    bookingId: z.string().uuid(),
+    status: z.enum(["menunggu", "disetujui", "ditolak", "dibatalkan", "selesai", "perlu_perbaikan"]),
+    applicantNote: z.string().trim().max(500).optional(),
+    adminNote: z.string().trim().max(1000).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (
+      (value.status === "ditolak" || value.status === "perlu_perbaikan") &&
+      (value.applicantNote?.length ?? 0) < 3
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["applicantNote"],
+        message: "Catatan untuk pemohon wajib diisi minimal 3 karakter.",
+      });
+    }
+  });
+
 export function buildCsv(headers: string[], rows: Array<Array<string | number>>): string {
-  const escape = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
+  const escape = (v: string | number) => {
+    const raw = String(v);
+    // Prevent spreadsheet applications from evaluating user-entered text as a formula.
+    const safe = typeof v === "string" && /^[\s\u0000-\u001f]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replaceAll('"', '""')}"`;
+  };
   return [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
 }

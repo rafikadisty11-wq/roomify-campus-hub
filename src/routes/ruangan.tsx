@@ -19,6 +19,10 @@ import {
 const catalogQueryOptions = queryOptions({
   queryKey: ["public-catalog"],
   queryFn: () => getPublicCatalogFn(),
+  staleTime: 0,
+  refetchOnMount: "always",
+  refetchOnWindowFocus: true,
+  refetchInterval: 30_000,
 });
 
 export const Route = createFileRoute("/ruangan")({
@@ -68,6 +72,10 @@ const AVAIL_BADGE: Record<RoomAvailability, { label: string; className: string }
     label: "Pemeliharaan / Tutup",
     className: "bg-status-maintenance-bg text-status-maintenance border-status-maintenance/30",
   },
+  unavailable: {
+    label: "Tidak Tersedia",
+    className: "bg-status-maintenance-bg text-status-maintenance border-status-maintenance/30",
+  },
 };
 
 function RuanganPage() {
@@ -99,8 +107,12 @@ function RuanganPage() {
       roomId,
       roomActive: isActive,
       date: selectedDate,
+      todayDate: todayIso(),
       startTime,
       endTime,
+      roomOpenTime: catalog.rooms.find((room) => room.id === roomId)?.open_time ?? "00:00",
+      roomCloseTime: catalog.rooms.find((room) => room.id === roomId)?.close_time ?? "00:00",
+      holidays: catalog.settings?.holidays ?? [],
       bufferMinutes: catalog.settings?.buffer_minutes ?? 15,
       maintenances: catalog.maintenances,
       schedule,
@@ -411,7 +423,7 @@ function RuanganPage() {
                         ))}
                       </div>
                       <div className="mt-auto pt-5">
-                        {scheduleReady && status !== "maintenance" && status !== "booked" ? (
+                        {scheduleReady && (status === "available" || status === "pending") ? (
                           <Button asChild className="w-full">
                             <Link
                               to="/ajukan"
@@ -483,6 +495,10 @@ function RuanganPage() {
                               ? `Pemeliharaan / Tutup (${maint.reason ?? "Dijadwalkan"})`
                               : "Tidak Beroperasi"}
                           </span>
+                        ) : status === "unavailable" ? (
+                          <span className="rounded-md border border-status-maintenance/30 bg-status-maintenance-bg px-3 py-1 text-xs font-medium text-status-maintenance">
+                            Tanggal / jam di luar ketentuan peminjaman
+                          </span>
                         ) : slots.length === 0 ? (
                           <span className="rounded-md border border-status-available/30 bg-status-available-bg px-3 py-1 text-xs font-medium text-status-available">
                             Tersedia sepanjang jam operasional
@@ -503,7 +519,7 @@ function RuanganPage() {
                           ))
                         )}
                       </div>
-                      {scheduleReady && status !== "maintenance" && status !== "booked" ? (
+                      {scheduleReady && (status === "available" || status === "pending") ? (
                         <Button asChild size="sm" variant="outline">
                           <Link
                             to="/ajukan"

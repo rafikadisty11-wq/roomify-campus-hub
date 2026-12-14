@@ -26,6 +26,10 @@ import {
 const catalogQueryOptions = queryOptions({
   queryKey: ["public-catalog"],
   queryFn: () => getPublicCatalogFn(),
+  staleTime: 0,
+  refetchOnMount: "always",
+  refetchOnWindowFocus: true,
+  refetchInterval: 30_000,
 });
 
 const searchSchema = z.object({
@@ -111,8 +115,12 @@ function AjukanPage() {
         roomId: selectedRoom.id,
         roomActive: selectedRoom.is_active,
         date: bookingDate,
+        todayDate: todayIso(),
         startTime,
         endTime,
+        roomOpenTime: selectedRoom.open_time,
+        roomCloseTime: selectedRoom.close_time,
+        holidays: catalog.settings?.holidays ?? [],
         bufferMinutes: catalog.settings?.buffer_minutes ?? 15,
         maintenances: catalog.maintenances,
         schedule,
@@ -152,6 +160,10 @@ function AjukanPage() {
     }
     if (scheduleQuery.isError) {
       setFormError("Jadwal terbaru gagal dimuat. Muat ulang jadwal sebelum melanjutkan pengajuan.");
+      return;
+    }
+    if (!selectedRoom) {
+      setFormError(mapServerError("ROOM_UNAVAILABLE"));
       return;
     }
     if (selectedRoom) {
@@ -518,6 +530,14 @@ function AjukanPage() {
                       className="rounded-lg border border-status-maintenance/30 bg-status-maintenance-bg p-3 text-sm text-status-maintenance"
                     >
                       Ruangan tidak beroperasi atau sedang dalam pemeliharaan pada tanggal ini.
+                    </p>
+                  ) : selectedAvailability === "unavailable" ? (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-status-maintenance/30 bg-status-maintenance-bg p-3 text-sm text-status-maintenance"
+                    >
+                      Tanggal atau jam tidak valid, merupakan hari libur, atau berada di luar jam
+                      operasional ruangan.
                     </p>
                   ) : selectedAvailability === "pending" ? (
                     <p className="rounded-lg border border-status-pending/30 bg-status-pending-bg p-3 text-sm text-status-pending">

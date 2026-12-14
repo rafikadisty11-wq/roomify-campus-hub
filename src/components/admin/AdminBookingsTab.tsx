@@ -112,8 +112,12 @@ export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
 
   async function updateStatus(status: BookingStatus) {
     if (!selected) return;
-    if (status === "ditolak" && applicantNote.trim().length < 3) {
-      toast.error("Isi alasan penolakan pada kolom Catatan untuk Pemohon terlebih dahulu.");
+    if ((status === "ditolak" || status === "perlu_perbaikan") && applicantNote.trim().length < 3) {
+      toast.error(
+        status === "ditolak"
+          ? "Isi alasan penolakan pada kolom Catatan untuk Pemohon terlebih dahulu."
+          : "Jelaskan bagian yang harus diperbaiki pada kolom Catatan untuk Pemohon.",
+      );
       return;
     }
     setSaving(true);
@@ -314,14 +318,14 @@ export function AdminBookingsTab({ bookings, rooms, onRefresh }: Props) {
 
                 <div>
                   <Label htmlFor="applicant-note">
-                    Catatan untuk Pemohon (tampil di halaman Cek Status / alasan penolakan)
+                    Catatan untuk Pemohon (wajib saat menolak atau meminta perbaikan)
                   </Label>
                   <Textarea
                     id="applicant-note"
                     rows={2}
                     value={applicantNote}
                     onChange={(e) => setApplicantNote(e.target.value)}
-                    placeholder="Contoh: Disetujui, silakan ambil kunci di ruang Tata Usaha 15 menit sebelum acara."
+                    placeholder="Contoh: Perbaiki jumlah peserta dan jelaskan kebutuhan kegiatan, lalu hubungi pengelola untuk pemeriksaan ulang."
                     className="mt-1.5"
                   />
                 </div>

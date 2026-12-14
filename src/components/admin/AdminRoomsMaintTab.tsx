@@ -1,4 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
+import { mapServerError } from "@/lib/roomify-rules";
 import { Plus, Trash2, Upload, Wrench } from "lucide-react";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -344,7 +345,7 @@ export function AdminMaintenanceTab({
       const res = await saveMaint({
         data: { room_id: roomId, kind, start_date: startDate, end_date: endDate, reason },
       });
-      if (!res.ok) toast.error(res.error);
+      if (!res.ok) toast.error(mapServerError(res.error));
       else {
         toast.success("Jadwal pemeliharaan berhasil ditambahkan.");
         setReason("");

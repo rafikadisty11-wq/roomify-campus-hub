@@ -339,6 +339,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_add_maintenance: {
+        Args: {
+          _end_date: string
+          _kind: string
+          _reason: string
+          _room_id: string
+          _start_date: string
+        }
+        Returns: string
+      }
       admin_set_status: {
         Args: {
           _admin_note: string

@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## ROOMIFY architecture
+
+- Keep public room reads on explicit display columns and active-only RLS; serve an uploaded room photo only when its exact public URL belongs to an active room, to avoid exposing internal records or files.
+- Enforce admin decisions, double-booking checks, and maintenance conflicts in database functions under the authenticated admin role; client validation is only an early warning.
+- Use the shared availability helper for the room list, calendar, and request form so operating hours, holidays, maintenance, buffers, and pending states cannot drift apart.

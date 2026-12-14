@@ -4,7 +4,7 @@ import { getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
-import { bookingFormSchema, mapServerError } from "./roomify-rules";
+import { adminStatusInputSchema, bookingFormSchema, mapServerError } from "./roomify-rules";
 
 function createPublicSupabase() {
   const url = process.env["SUPABASE_URL"]!;
@@ -25,18 +25,36 @@ function createPublicSupabase() {
 }
 
 function getClientIp(): string {
-  const fwd = getRequestHeader("x-forwarded-for") || getRequestHeader("cf-connecting-ip") || "anon";
-  return fwd.split(",")[0]?.trim() || "anon";
+  // Cloudflare overwrites this header; do not trust caller-controlled forwarding headers.
+  return getRequestHeader("cf-connecting-ip")?.trim() || "unknown";
+}
+
+async function getTicketRateKey(code: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(code.trim().toUpperCase()),
+  );
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export const getPublicCatalogFn = createServerFn({ method: "GET" }).handler(async () => {
   const sb = createPublicSupabase();
   const [roomsRes, maintRes, settingsRes] = await Promise.all([
-    sb.from("rooms").select("*").order("name", { ascending: true }).limit(200),
-    sb.from("maintenances").select("*").order("start_date", { ascending: true }).limit(200),
+    sb
+      .from("rooms")
+      .select("id, name, category, location, capacity, facilities, photo_url, description, open_time, close_time, is_active")
+      .order("name", { ascending: true })
+      .limit(200),
+    sb
+      .from("maintenances")
+      .select("id, room_id, kind, start_date, end_date, reason")
+      .order("start_date", { ascending: true })
+      .limit(200),
     sb.from("settings").select("*").eq("id", 1).maybeSingle(),
   ]);
   if (roomsRes.error) throw new Error(roomsRes.error.message);
+  if (maintRes.error) throw new Error(maintRes.error.message);
+  if (settingsRes.error) throw new Error(settingsRes.error.message);
   return {
     rooms: roomsRes.data ?? [],
     maintenances: maintRes.data ?? [],
@@ -113,12 +131,23 @@ export const checkBookingStatusFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const ip = getClientIp();
-    const { data: allowed } = await supabaseAdmin.rpc("hit_rate_limit", {
-      _key: `check:${ip}`,
-      _window_seconds: 300,
-      _max: 15,
-    });
-    if (allowed === false) {
+    const ticketRateKey = await getTicketRateKey(data.code);
+    const [ipLimit, ticketLimit] = await Promise.all([
+      supabaseAdmin.rpc("hit_rate_limit", {
+        _key: `check-ip:${ip}`,
+        _window_seconds: 300,
+        _max: 30,
+      }),
+      supabaseAdmin.rpc("hit_rate_limit", {
+        _key: `check-ticket:${ticketRateKey}`,
+        _window_seconds: 300,
+        _max: 10,
+      }),
+    ]);
+    if (ipLimit.error || ticketLimit.error) {
+      return { ok: false as const, error: "Pemeriksaan status sedang tidak tersedia. Coba lagi sebentar lagi." };
+    }
+    if (ipLimit.data === false || ticketLimit.data === false) {
       return { ok: false as const, error: mapServerError("RATE_LIMITED") };
     }
     const { data: rows, error } = await supabaseAdmin.rpc("check_booking", {
@@ -210,22 +239,7 @@ export const getBookingHistoryFn = createServerFn({ method: "POST" })
 
 export const adminSetBookingStatusFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(
-    (input: {
-      bookingId: string;
-      status: "menunggu" | "disetujui" | "ditolak" | "dibatalkan" | "selesai" | "perlu_perbaikan";
-      applicantNote?: string;
-      adminNote?: string;
-    }) =>
-      z
-        .object({
-          bookingId: z.string().uuid(),
-          status: z.enum(["menunggu", "disetujui", "ditolak", "dibatalkan", "selesai", "perlu_perbaikan"]),
-          applicantNote: z.string().max(500).optional(),
-          adminNote: z.string().max(1000).optional(),
-        })
-        .parse(input),
-  )
+  .inputValidator((input: unknown) => adminStatusInputSchema.parse(input))
   .handler(async ({ data, context }) => {
     await assertAdmin(context.supabase, context.userId);
     const { error } = await context.supabase.rpc("admin_set_status", {
@@ -317,14 +331,14 @@ export const adminSaveMaintenanceFn = createServerFn({ method: "POST" })
     if (data.end_date < data.start_date) {
       return { ok: false as const, error: "Tanggal selesai harus sama atau setelah tanggal mulai." };
     }
-    const { error } = await context.supabase.from("maintenances").insert({
-      room_id: data.room_id,
-      kind: data.kind,
-      start_date: data.start_date,
-      end_date: data.end_date,
-      reason: data.reason ?? null,
+    const { error } = await context.supabase.rpc("admin_add_maintenance", {
+      _room_id: data.room_id,
+      _kind: data.kind,
+      _start_date: data.start_date,
+      _end_date: data.end_date,
+      _reason: data.reason ?? "",
     });
-    if (error) return { ok: false as const, error: error.message };
+    if (error) return { ok: false as const, error: mapServerError(error.message) };
     return { ok: true as const };
   });
 
