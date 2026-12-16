@@ -4,6 +4,7 @@ import {
   bookingFormSchema,
   buildCsv,
   getRoomAvailability,
+  mapServerError,
   validateBookingRules,
   type BookingRuleInput,
 } from "@/lib/roomify-rules";
@@ -91,6 +92,12 @@ describe("ROOMIFY room availability", () => {
 
   it("rejects an invalid time range", () => {
     expect(getRoomAvailability({ ...availabilityBase, endTime: "09:00" })).toBe("unavailable");
+  });
+});
+
+describe("ROOMIFY maintenance errors", () => {
+  it("shows the approved-booking conflict instead of the generic maintenance message", () => {
+    expect(mapServerError("MAINTENANCE_CONFLICT")).toContain("Batalkan atau ubah jadwal");
   });
 });
 

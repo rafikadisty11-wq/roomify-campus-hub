@@ -320,9 +320,9 @@ function AdminPortalPage() {
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col">
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-3 sm:px-6">
-          <h1 className="text-lg font-bold text-foreground">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border bg-card px-4 py-3 sm:flex sm:flex-wrap sm:justify-between sm:px-6">
+          <h1 className="min-w-0 truncate text-lg font-bold text-foreground">
             {MENU_ITEMS.find((m) => m.id === tab)?.label}
           </h1>
           <div className="flex items-center gap-2 md:hidden">
@@ -343,7 +343,7 @@ function AdminPortalPage() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6">
+        <main className="min-w-0 flex-1 p-4 sm:p-6">
           {tab === "dashboard" && (
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
