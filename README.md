@@ -1,14 +1,22 @@
-# Welcome to your Lovable project
+# Roomify Campus Hub
+
+Saya merupakan mahasiswa semester 3 dan sedang mendapatkan tugas dari dosen untuk membuat sebuah aplikasi pada mata kuliah *Aplikasi Komputer Manajemen*.
+
+Untuk memenuhi tugas tersebut, saya membuat aplikasi bernama *ROOMIFY (Sistem Informasi Peminjaman dan Pengelolaan Ruangan Kampus)*.
+
+ROOMIFY merupakan aplikasi berbasis web yang dirancang untuk mempermudah seluruh pengguna kampus, mulai dari mahasiswa, dosen, tenaga kependidikan, hingga organisasi kampus, dalam mencari ketersediaan dan mengajukan peminjaman ruangan secara online.
 
 This project was built with [Lovable](https://lovable.dev).
 
+**Live app**: https://roomify-campus-hub.lovable.app
+
 ## Build with Lovable
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/2660d978-424b-40de-b79e-13a347854b08).
 
 - **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
@@ -20,10 +28,3 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
-## Built with
-
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
