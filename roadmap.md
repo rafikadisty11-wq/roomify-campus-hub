@@ -16,12 +16,13 @@
 - [x] Periksa koneksi database serta penyimpanan data pengajuan yang sudah ada.
 - [x] Baca hasil pemeriksaan keamanan dan nilai kesiapan publikasi; pemeriksaan database oleh pemindai masih tidak lengkap.
 - [x] Susun laporan kondisi, kekurangan, dan urutan perbaikan dalam bahasa sederhana.
-- [ ] Uji dashboard setelah login: sesi admin tidak tersedia; menunggu akses yang disetujui.
+- [x] Uji dashboard setelah login menggunakan sesi pengelola pada HP dan laptop.
 - [x] Uji kirim pengajuan, cek status nomor baru, dan perubahan admin pada data pengujian; data lama tidak dihapus.
 
 ## Perbaikan terbatas hasil audit ROOMIFY
 
 - [x] Batasi data dan foto ruangan publik, pemeriksaan role admin, ekspor CSV, dan pembatasan cek status.
+- [x] Verifikasi 11 percobaan cek nomor yang sama tetap dibatasi meskipun header forwarding berubah.
 - [x] Samakan aturan ketersediaan pada daftar, kalender, dan formulir; segarkan data publik setelah perubahan admin.
 - [x] Wajibkan alasan penolakan dan catatan Perlu Perbaikan di antarmuka serta backend; pertahankan pengajuan menunggu sebagai non-booking.
 - [x] Tolak jadwal pemeliharaan yang bertabrakan dengan peminjaman disetujui dan berikan penanganan yang jelas.
